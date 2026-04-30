@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parser Documenti — Gruppo tu.telati</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, deleteDoc, doc, serverTimestamp }
+  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+// ══════════════════════════════════════════════════
+//  CONFIGURA QUI le stesse credenziali Firebase
+//  del tuo CRM crm-carmen-manu.netlify.app
+// ══════════════════════════════════════════════════
+const FB_CONFIG = {
+  apiKey:            "AIzaSyCVqrDWJDLtyGUzPBtvkHOMxBERO4ixKX0",
+  authDomain:        "crm-servizi.firebaseapp.com",
+  projectId:         "crm-servizi",
+  storageBucket:     "crm-servizi.firebasestorage.app",
+  messagingSenderId: "611069430965",
+  appId:             "1:611069430965:web:6b1f36552c007c438942fc"
+};
+// ══════════════════════════════════════════════════
+
+let db = null;
+try {
+  const app = initializeApp(FB_CONFIG);
+  db = getFirestore(app);
+  window._db = db;
+  window._fb = { collection, addDoc, getDocs, query, orderBy, deleteDoc, doc, serverTimestamp };
+  window._fbReady = (FB_CONFIG.projectId !== "INSERISCI_QUI");
+} catch(e) { window._fbReady = false; }
+window.dispatchEvent(new Event('fb-init'));
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap');
+:root {
+  --bg:#0a0c10; --surface:#111318; --surface2:#181b23; --border:#1f2330;
+  --accent:#00e5a0; --warn:#f97316; --text:#e2e8f0; --muted:#64748b;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;min-height:100vh;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,160,.012) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,160,.012) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+.header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:16px;padding:20px 36px;border-bottom:1px solid var(--border);background:rgba(10,12,16,.95);backdrop-filter:blur(8px);}
+.logo{width:38px;height:38px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:15px;color:#0a0c10;flex-shrink:0;}
+.header h1{font-family:'Syne',sans-serif;font-size:15px;font-weight:700;}
+.header p{font-size:10px;color:var(--muted);margin-top:1px;}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.gemini-badge{display:flex;align-items:center;gap:5px;background:linear-gradient(135deg,rgba(59,130,246,.15),rgba(139,92,246,.15));border:1px solid rgba(59,130,246,.3);border-radius:20px;padding:4px 12px;font-size:10px;color:#93c5fd;font-family:'Syne',sans-serif;font-weight:700;}
+.fb-dot{width:7px;height:7px;border-radius:50%;background:var(--warn);transition:background .4s,box-shadow .4s;}
+.fb-dot.on{background:var(--accent);box-shadow:0 0 8px rgba(0,229,160,.6);}
+.app{position:relative;z-index:1;max-width:1060px;margin:0 auto;padding:28px 36px 60px;}
+.config-hint{font-size:10px;color:var(--muted);line-height:1.7;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;}
+.config-hint a{color:var(--accent);text-decoration:none;}
+.config-hint a:hover{text-decoration:underline;}
+.config-strip{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px;align-items:flex-end;}
+.config-field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:200px;}
+.config-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;}
+.config-input{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:12px;outline:none;transition:border-color .15s;}
+.config-input:focus{border-color:var(--accent);}
+.config-input::placeholder{color:var(--muted);}
+.config-save-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 18px;font-family:'Syne',sans-serif;font-weight:700;font-size:11px;cursor:pointer;white-space:nowrap;transition:all .15s;align-self:flex-end;}
+.config-save-btn:hover{border-color:var(--accent);color:var(--accent);}
+.drop-zone{border:2px dashed var(--border);border-radius:14px;padding:52px 36px;text-align:center;cursor:pointer;background:var(--surface);position:relative;overflow:hidden;transition:all .2s;}
+.drop-zone::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% -10%,rgba(0,229,160,.07) 0%,transparent 65%);pointer-events:none;}
+.drop-zone:hover,.drop-zone.over{border-color:var(--accent);background:rgba(0,229,160,.03);}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.drop-icon{font-size:44px;margin-bottom:14px;display:block;}
+.drop-zone h2{font-family:'Syne',sans-serif;font-size:18px;font-weight:700;margin-bottom:6px;}
+.drop-zone p{font-size:11px;color:var(--muted);line-height:1.7;}
+.drop-cta{display:inline-block;margin-top:18px;padding:9px 26px;background:var(--accent);color:#0a0c10;border-radius:7px;font-family:'Syne',sans-serif;font-weight:700;font-size:12px;pointer-events:none;}
+.status-bar{display:none;margin-top:16px;padding:13px 18px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--accent);align-items:center;gap:10px;}
+.status-bar.on{display:flex;}
+.spinner{width:15px;height:15px;border:2px solid rgba(0,229,160,.15);border-top-color:var(--accent);border-radius:50%;animation:spin .75s linear infinite;flex-shrink:0;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.error-box{display:none;margin-top:14px;padding:14px 18px;background:rgba(249,115,22,.07);border:1px solid rgba(249,115,22,.25);border-radius:10px;font-size:12px;color:var(--warn);line-height:1.6;}
+.error-box.on{display:block;}
+.result-area{display:none;margin-top:28px;animation:fadeUp .35s ease;}
+.result-area.on{display:block;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+.doc-header{display:flex;align-items:center;gap:12px;margin-bottom:22px;flex-wrap:wrap;}
+.doc-badge{font-family:'Syne',sans-serif;font-weight:700;font-size:11px;padding:5px 13px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;}
+.b-fattura{background:rgba(14,116,144,.18);color:#67e8f9;border:1px solid #0e7490;}
+.b-offerta{background:rgba(6,95,70,.18);color:#6ee7b7;border:1px solid #065f46;}
+.b-identita{background:rgba(124,58,237,.18);color:#c4b5fd;border:1px solid #7c3aed;}
+.b-catasto{background:rgba(146,64,14,.18);color:#fcd34d;border:1px solid #92400e;}
+.b-generico{background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid #475569;}
+.doc-file{font-size:11px;color:var(--muted);}
+.doc-conf{margin-left:auto;font-size:11px;color:var(--muted);}
+.doc-conf span{color:var(--accent);}
+.section-title{font-family:'Syne',sans-serif;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:22px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+.section-title::before{content:'';width:3px;height:12px;background:var(--accent);border-radius:2px;}
+.fields-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-bottom:6px;}
+.field-card{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:12px 14px;transition:border-color .15s;}
+.field-card:hover{border-color:rgba(0,229,160,.25);}
+.field-card.miss{border-color:rgba(249,115,22,.3);background:rgba(249,115,22,.04);}
+.field-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.9px;margin-bottom:5px;}
+.field-value{font-size:12px;color:var(--text);background:transparent;border:none;width:100%;font-family:'DM Mono',monospace;outline:none;resize:none;line-height:1.5;}
+.field-value:focus{color:var(--accent);}
+.field-miss-tag{font-size:9px;color:var(--warn);margin-top:3px;}
+.summary-box{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:18px;font-size:12px;color:var(--muted);line-height:1.7;}
+.summary-box strong{display:block;margin-bottom:8px;color:var(--accent);font-family:'Syne',sans-serif;font-size:10px;text-transform:uppercase;letter-spacing:.8px;}
+.raw-toggle{background:none;border:1px solid var(--border);color:var(--muted);font-family:'DM Mono',monospace;font-size:10px;padding:6px 14px;border-radius:6px;cursor:pointer;margin-bottom:10px;transition:all .15s;}
+.raw-toggle:hover{border-color:var(--accent);color:var(--accent);}
+.raw-text{display:none;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;font-size:10px;color:var(--muted);max-height:180px;overflow-y:auto;white-space:pre-wrap;line-height:1.6;margin-bottom:14px;}
+.raw-text.on{display:block;}
+.notes-area{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:12px;resize:vertical;min-height:70px;outline:none;margin-top:4px;}
+.notes-area:focus{border-color:var(--accent);}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px;padding-top:18px;border-top:1px solid var(--border);align-items:center;}
+.btn{padding:9px 20px;border-radius:7px;font-family:'Syne',sans-serif;font-weight:700;font-size:11px;cursor:pointer;border:none;display:flex;align-items:center;gap:6px;transition:all .15s;letter-spacing:.2px;}
+.btn-primary{background:var(--accent);color:#0a0c10;}
+.btn-primary:hover{background:#00cc8e;transform:translateY(-1px);}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border);}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent);}
+.btn-firebase{background:rgba(249,115,22,.1);color:var(--warn);border:1px solid rgba(249,115,22,.25);}
+.btn-firebase:hover{background:rgba(249,115,22,.2);}
+.btn-firebase.saved{background:rgba(0,229,160,.1);color:var(--accent);border-color:rgba(0,229,160,.3);}
+.btn-reset{background:rgba(100,116,139,.1);color:var(--muted);border:1px solid var(--border);}
+.btn-reset:hover{color:var(--text);border-color:var(--muted);}
+.fb-saving-label{font-size:10px;color:var(--accent);display:none;align-items:center;gap:6px;}
+.fb-saving-label.on{display:flex;}
+.history-panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-top:32px;overflow:hidden;}
+.history-hdr{display:flex;align-items:center;gap:10px;padding:13px 18px;cursor:pointer;transition:background .15s;border-bottom:1px solid transparent;}
+.history-hdr:hover{background:var(--surface2);}
+.history-hdr.open{border-bottom-color:var(--border);}
+.history-hdr-title{font-family:'Syne',sans-serif;font-weight:700;font-size:12px;}
+.history-count{font-size:10px;background:rgba(0,229,160,.1);color:var(--accent);border:1px solid rgba(0,229,160,.2);padding:2px 8px;border-radius:10px;}
+.history-search{margin-left:auto;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 11px;color:var(--text);font-family:'DM Mono',monospace;font-size:10px;outline:none;width:150px;}
+.history-search:focus{border-color:var(--accent);}
+.history-search::placeholder{color:var(--muted);}
+.history-body{display:none;max-height:360px;overflow-y:auto;}
+.history-body.open{display:block;}
+.hist-item{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);transition:background .15s;}
+.hist-item:hover{background:var(--surface2);}
+.hist-item:last-child{border-bottom:none;}
+.hist-icon{font-size:20px;flex-shrink:0;}
+.hist-info{flex:1;min-width:0;}
+.hist-tipo{font-family:'Syne',sans-serif;font-weight:700;font-size:11px;margin-bottom:2px;}
+.hist-meta{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.hist-date{font-size:10px;color:var(--muted);flex-shrink:0;white-space:nowrap;}
+.hist-del,.hist-load{background:none;border:1px solid var(--border);border-radius:5px;padding:3px 9px;font-size:10px;color:var(--muted);cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;transition:all .15s;flex-shrink:0;}
+.hist-load:hover{border-color:var(--accent);color:var(--accent);}
+.hist-del:hover{border-color:var(--warn);color:var(--warn);}
+.hist-empty{padding:28px;text-align:center;font-size:11px;color:var(--muted);}
+.toast{position:fixed;bottom:22px;right:22px;background:var(--accent);color:#0a0c10;padding:11px 18px;border-radius:9px;font-family:'Syne',sans-serif;font-weight:700;font-size:12px;z-index:9999;transform:translateY(70px);opacity:0;transition:all .28s cubic-bezier(.175,.885,.32,1.275);}
+.toast.show{transform:translateY(0);opacity:1;}
+@media(max-width:600px){.app{padding:18px 14px 40px;}.header{padding:16px 14px;}.fields-grid{grid-template-columns:1fr;}.config-strip{flex-direction:column;}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">GT</div>
+  <div>
+    <h1>Parser Documenti AI</h1>
+    <p>Gruppo tu.telati — Emanuele e Carmen</p>
+  </div>
+  <div class="header-right">
+    <div class="gemini-badge">✦ OpenRouter · Gratuito</div>
+    <div class="fb-dot" id="fbDot" title="Firebase"></div>
+  </div>
+</div>
+
+<div class="app">
+  <div class="config-hint">
+    🔑 <strong>OpenRouter API Key gratuita:</strong> vai su <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a> → registrati con email → crea chiave → incolla qui. Zero costi, nessuna carta richiesta.
+  </div>
+
+  <div class="config-strip">
+    <div class="config-field">
+      <div class="config-label">🔑 OpenRouter API Key</div>
+      <input type="password" class="config-input" id="geminiKey" placeholder="sk-or-v1-..." />
+    </div>
+    <button class="config-save-btn" onclick="saveConfig()">Salva chiave</button>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf,image/*" />
+    <span class="drop-icon">📄</span>
+    <h2>Trascina il documento qui</h2>
+    <p>PDF — fatture luce/gas · offerte/contratti · documenti identità · visure catastali<br>Analisi automatica con AI (gratuito, nessuna carta)</p>
+    <div class="drop-cta">Seleziona file</div>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    <div class="spinner"></div>
+    <span id="statusText">Elaborazione...</span>
+  </div>
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="result-area" id="resultArea">
+    <div class="doc-header">
+      <div class="doc-badge" id="docBadge">—</div>
+      <span class="doc-file" id="docFile"></span>
+      <span class="doc-conf" id="docConf"></span>
+    </div>
+    <div id="fieldsContainer"></div>
+    <div class="section-title">Testo grezzo PDF</div>
+    <button class="raw-toggle" onclick="toggleRaw()">▶ Mostra testo estratto</button>
+    <div class="raw-text" id="rawText"></div>
+    <div class="section-title">Note operative</div>
+    <textarea class="notes-area" id="notesArea" placeholder="Note, follow-up, osservazioni..."></textarea>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="exportCSV()">⬇ CSV</button>
+      <button class="btn btn-secondary" onclick="copyJSON()">{ } JSON</button>
+      <button class="btn btn-secondary" onclick="copyCRM()">📋 Copia CRM</button>
+      <button class="btn btn-firebase" id="fbSaveBtn" onclick="saveToFirebase()">☁ Salva Firebase</button>
+      <span class="fb-saving-label" id="fbSavingLabel"><div class="spinner"></div> Salvataggio...</span>
+      <button class="btn btn-reset" onclick="resetAll()" style="margin-left:auto">✕ Nuovo</button>
+    </div>
+  </div>
+
+  <div class="history-panel" id="historyPanel" style="display:none">
+    <div class="history-hdr" id="historyHdr" onclick="toggleHistory()">
+      <span>🗂</span>
+      <span class="history-hdr-title">Archivio documenti</span>
+      <span class="history-count" id="historyCount">0</span>
+      <input type="text" class="history-search" id="historySearch" placeholder="Cerca..." onclick="event.stopPropagation()" oninput="filterHistory()" />
+    </div>
+    <div class="history-body" id="historyBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let extractedData = {}, rawPdfText = '', currentFilename = '', historyDocs = [], currentDocId = null;
+
+// Config
+const geminiKeyEl = document.getElementById('geminiKey');
+geminiKeyEl.value = localStorage.getItem('gt_or_key') || '';
+function saveConfig() {
+  localStorage.setItem('gt_or_key', geminiKeyEl.value.trim());
+  showToast('Chiave salvata!');
+}
+
+// Firebase
+window.addEventListener('fb-init', () => {
+  if (window._fbReady) {
+    document.getElementById('fbDot').classList.add('on');
+    document.getElementById('historyPanel').style.display = '';
+    loadHistory();
+  }
+});
+
+// Drop
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('over'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+async function handleFile(file) {
+  const key = geminiKeyEl.value.trim() || localStorage.getItem('gt_or_key') || '';
+  if (!key.startsWith('sk-or-')) { showError('Inserisci una OpenRouter API Key valida (inizia con sk-or-). Ottienila gratis su openrouter.ai/keys'); return; }
+  currentFilename = file.name; currentDocId = null;
+  hideError();
+  showStatus('Estrazione testo dal PDF...');
+  try {
+    let text = file.type === 'application/pdf' ? await extractPDFText(file) : await extractImageViaGemini(file, key);
+    rawPdfText = text;
+    document.getElementById('rawText').textContent = text;
+    showStatus('Analisi AI in corso...');
+    const result = await analyzeWithGemini(text, file.name, key);
+    hideStatus();
+    renderResults(result);
+  } catch(err) { hideStatus(); showError('Errore: ' + err.message); }
+}
+
+async function extractPDFText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const pdf = await pdfjsLib.getDocument(new Uint8Array(e.target.result)).promise;
+        let text = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          text += `[PAG.${i}]\n` + content.items.map(x => x.str).join(' ') + '\n\n';
+        }
+        resolve(text.trim() || 'Nessun testo estraibile (PDF scansionato)');
+      } catch(e) { reject(e); }
+    };
+    reader.onerror = () => reject(new Error('Errore lettura file'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function extractImageViaGemini(file, key) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const b64 = e.target.result.split(',')[1];
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+          body: JSON.stringify({
+            model: 'openrouter/auto',
+            messages:[{ role:'user', content:[
+              { type:'image_url', image_url:{ url: e.target.result }},
+              { type:'text', text:'Trascrivi tutto il testo visibile mantenendo la struttura. Solo il testo, nessun commento.' }
+            ]}]
+          })
+        });
+        const data = await res.json();
+        resolve(data.choices?.[0]?.message?.content || 'Testo non estratto');
+      } catch(e) { reject(e); }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function analyzeWithGemini(text, filename, key) {
+  const prompt = `Sei un esperto analista di documenti energetici italiani per un broker energetico (Gruppo tu.telati, Puglia).
+Analizza il testo e restituisci SOLO JSON valido. Nessun markdown, nessun backtick, nessun testo extra.
+
+{
+  "tipo_documento": "FATTURA" | "OFFERTA" | "CONTRATTO" | "IDENTITA" | "CATASTO" | "GENERICO",
+  "sotto_tipo": "es: Fattura gas, Carta identità, Offerta luce PMI",
+  "fornitore_o_ente": "nome",
+  "confidenza": 0-100,
+  "riepilogo": "2-3 frasi descrittive",
+  "sezioni": [{ "titolo": "Nome", "campi": [{ "etichetta": "Label", "valore": "valore o null", "obbligatorio": true/false }] }]
+}
+
+Sezioni per tipo:
+- FATTURA: Intestatario (nome,CF/PIVA,indirizzo), Fornitura (POD o PDR,indirizzo,distributore), Periodo (dal,al,giorni), Consumi (kWh F1/F2/F3 o mc), Importi (imponibile,IVA%,oneri,totale€), Pagamento (scadenza,IBAN,modalità)
+- OFFERTA/CONTRATTO: Fornitore (nome,codice offerta), Mercato (tipo,segmento RES/PMI/MM), Prezzi (luce F1/F2/F3/mono €/kWh; gas €/Smc), Spese fisse (quota mensile,commercializzazione), Condizioni (durata,indicizzazione PUN/PSV,spread,rinnovo,recesso)
+- IDENTITA: Documento (tipo,numero,emittente,rilascio,scadenza), Anagrafica (cognome,nome,data nascita,luogo,CF,sesso), Residenza (indirizzo,comune,CAP,provincia)
+- CATASTO: Intestatario (nome,CF), Immobile (comune,sezione,foglio,particella,subalterno), Dati (categoria,classe,vani/mq,superficie,rendita€)
+- GENERICO: tutti i dati rilevanti
+
+File: ${filename}
+Testo:
+${text.substring(0, 18000)}`;
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+    body: JSON.stringify({
+      model: 'openrouter/auto',
+      messages:[{ role:'user', content: prompt }]
+    })
+  });
+  if (!res.ok) {
+    const e = await res.json();
+    const msg = e.error?.message || 'Errore API OpenRouter';
+    if (msg.includes('key') || msg.includes('auth') || res.status===401) throw new Error('API Key non valida. Verifica su openrouter.ai/keys');
+    throw new Error(msg);
+  }
+  const data = await res.json();
+  const raw = data.choices?.[0]?.message?.content || '';
+  try { return JSON.parse(raw); }
+  catch { const m = raw.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); throw new Error('Risposta non parsabile. Riprova.'); }
+}
+
+function renderResults(analysis) {
+  extractedData = analysis;
+  const iconMap = {FATTURA:'⚡',OFFERTA:'📋',CONTRATTO:'📋',IDENTITA:'🪪',CATASTO:'🏠',GENERICO:'📄'};
+  const clsMap = {FATTURA:'b-fattura',OFFERTA:'b-offerta',CONTRATTO:'b-offerta',IDENTITA:'b-identita',CATASTO:'b-catasto',GENERICO:'b-generico'};
+  const tipo = analysis.tipo_documento || 'GENERICO';
+  const badge = document.getElementById('docBadge');
+  badge.textContent = (iconMap[tipo]||'📄') + ' ' + tipo + (analysis.sotto_tipo ? ' — ' + analysis.sotto_tipo : '');
+  badge.className = 'doc-badge ' + (clsMap[tipo]||'b-generico');
+  document.getElementById('docFile').textContent = currentFilename;
+  document.getElementById('docConf').innerHTML = `Confidenza: <span>${analysis.confidenza||'—'}%</span>`;
+  const container = document.getElementById('fieldsContainer');
+  container.innerHTML = '';
+  if (analysis.riepilogo) {
+    const sb = document.createElement('div'); sb.className = 'summary-box';
+    sb.innerHTML = `<strong>📌 Riepilogo AI</strong>${analysis.riepilogo}`; container.appendChild(sb);
+  }
+  (analysis.sezioni||[]).forEach(sez => {
+    const t = document.createElement('div'); t.className = 'section-title'; t.textContent = sez.titolo; container.appendChild(t);
+    const grid = document.createElement('div'); grid.className = 'fields-grid';
+    (sez.campi||[]).forEach(campo => {
+      const card = document.createElement('div');
+      card.className = 'field-card' + (!campo.valore && campo.obbligatorio ? ' miss' : '');
+      const lbl = document.createElement('div'); lbl.className = 'field-label'; lbl.textContent = campo.etichetta;
+      const val = document.createElement('textarea'); val.className = 'field-value';
+      val.value = campo.valore || ''; val.rows = (campo.valore||'').length > 38 ? 2 : 1;
+      val.addEventListener('input', () => { campo.valore = val.value; card.classList.remove('miss'); });
+      card.appendChild(lbl); card.appendChild(val);
+      if (!campo.valore && campo.obbligatorio) { const m = document.createElement('div'); m.className = 'field-miss-tag'; m.textContent = '⚠ dato mancante'; card.appendChild(m); }
+      grid.appendChild(card);
+    });
+    container.appendChild(grid);
+  });
+  const fbBtn = document.getElementById('fbSaveBtn');
+  fbBtn.textContent = '☁ Salva Firebase'; fbBtn.className = 'btn btn-firebase';
+  document.getElementById('resultArea').classList.add('on');
+  document.getElementById('resultArea').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+function flatten() {
+  const f = { tipo_documento:extractedData.tipo_documento||'', sotto_tipo:extractedData.sotto_tipo||'', fornitore_o_ente:extractedData.fornitore_o_ente||'', confidenza:extractedData.confidenza||'', riepilogo:extractedData.riepilogo||'', file_nome:currentFilename, note_operative:document.getElementById('notesArea').value, data_analisi:new Date().toLocaleDateString('it-IT') };
+  (extractedData.sezioni||[]).forEach(s => { (s.campi||[]).forEach(c => { const k = (s.titolo+'_'+c.etichetta).toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,60); f[k] = c.valore||''; }); });
+  return f;
+}
+
+function exportCSV() {
+  const f = flatten(); const h = Object.keys(f); const v = h.map(k => '"'+(f[k]||'').replace(/"/g,'""')+'"');
+  const csv = '\uFEFF'+h.join(';')+'\n'+v.join(';');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download = 'doc_'+currentFilename.replace(/\.pdf$/i,'')+'_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+  showToast('CSV esportato!');
+}
+
+function copyJSON() { navigator.clipboard.writeText(JSON.stringify(flatten(),null,2)).then(()=>showToast('JSON copiato!')); }
+
+function copyCRM() {
+  const f = flatten(); let t = `=== ${f.tipo_documento} — ${f.sotto_tipo} ===\nFile: ${f.file_nome} | ${f.data_analisi}\n\n`;
+  (extractedData.sezioni||[]).forEach(s => { t += `--- ${s.titolo} ---\n`; (s.campi||[]).forEach(c => { if(c.valore) t += `${c.etichetta}: ${c.valore}\n`; }); t += '\n'; });
+  if (f.note_operative) t += `NOTE: ${f.note_operative}\n`;
+  navigator.clipboard.writeText(t).then(()=>showToast('Copiato per CRM!'));
+}
+
+async function saveToFirebase() {
+  if (!window._fbReady) { showError('Firebase non configurato. Apri il file HTML e sostituisci i valori INSERISCI_QUI nella sezione FB_CONFIG con le credenziali del tuo progetto Firebase (le stesse del CRM).'); return; }
+  const label = document.getElementById('fbSavingLabel'); const btn = document.getElementById('fbSaveBtn');
+  label.classList.add('on'); btn.style.display = 'none';
+  try {
+    const { collection, addDoc, serverTimestamp } = window._fb;
+    const payload = { ...flatten(), sezioni_complete:extractedData.sezioni||[], testo_grezzo:rawPdfText.substring(0,3000), timestamp:serverTimestamp() };
+    const ref = await addDoc(collection(window._db, 'documenti_parsati'), payload);
+    currentDocId = ref.id; label.classList.remove('on'); btn.style.display = '';
+    btn.textContent = '✓ Salvato'; btn.className = 'btn btn-firebase saved';
+    showToast('Salvato su Firebase!'); loadHistory();
+  } catch(e) { label.classList.remove('on'); btn.style.display = ''; showError('Errore Firebase: ' + e.message); }
+}
+
+async function loadHistory() {
+  if (!window._fbReady) return;
+  try {
+    const { collection, getDocs, query, orderBy } = window._fb;
+    const snap = await getDocs(query(collection(window._db,'documenti_parsati'), orderBy('timestamp','desc')));
+    historyDocs = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    renderHistory(historyDocs);
+  } catch(e) { console.warn('History:', e); }
+}
+
+function renderHistory(docs) {
+  const iconMap = {FATTURA:'⚡',OFFERTA:'📋',CONTRATTO:'📋',IDENTITA:'🪪',CATASTO:'🏠',GENERICO:'📄'};
+  document.getElementById('historyCount').textContent = docs.length;
+  const body = document.getElementById('historyBody');
+  if (!docs.length) { body.innerHTML = '<div class="hist-empty">Nessun documento salvato ancora.</div>'; return; }
+  body.innerHTML = docs.map(d => `<div class="hist-item"><div class="hist-icon">${iconMap[d.tipo_documento]||'📄'}</div><div class="hist-info"><div class="hist-tipo">${d.tipo_documento||'—'}${d.sotto_tipo?' — '+d.sotto_tipo:''}</div><div class="hist-meta">${d.fornitore_o_ente||''} · ${d.file_nome||''}</div></div><div class="hist-date">${d.data_analisi||'—'}</div><button class="hist-load" onclick="loadFromHistory('${d.id}')">Ricarica</button><button class="hist-del" onclick="deleteFromHistory('${d.id}')">✕</button></div>`).join('');
+}
+
+function filterHistory() {
+  const q = document.getElementById('historySearch').value.toLowerCase();
+  renderHistory(historyDocs.filter(d => [(d.tipo_documento||''),(d.sotto_tipo||''),(d.fornitore_o_ente||''),(d.file_nome||'')].some(s => s.toLowerCase().includes(q))));
+}
+
+function loadFromHistory(id) {
+  const d = historyDocs.find(x => x.id === id); if (!d) return;
+  currentFilename = d.file_nome||''; rawPdfText = d.testo_grezzo||''; currentDocId = id;
+  document.getElementById('rawText').textContent = rawPdfText;
+  document.getElementById('notesArea').value = d.note_operative||'';
+  extractedData = { ...d, sezioni: d.sezioni_complete||[] };
+  renderResults(extractedData);
+  const btn = document.getElementById('fbSaveBtn'); btn.textContent = '✓ Già salvato'; btn.className = 'btn btn-firebase saved';
+  showToast('Documento ricaricato!');
+}
+
+async function deleteFromHistory(id) {
+  if (!confirm('Eliminare questo documento dall\'archivio?')) return;
+  try {
+    const { doc, deleteDoc } = window._fb;
+    await deleteDoc(doc(window._db,'documenti_parsati',id));
+    historyDocs = historyDocs.filter(d => d.id !== id);
+    renderHistory(historyDocs); showToast('Eliminato!');
+  } catch(e) { showError('Errore: '+e.message); }
+}
+
+function toggleHistory() { document.getElementById('historyHdr').classList.toggle('open'); document.getElementById('historyBody').classList.toggle('open'); }
+function toggleRaw() { const r = document.getElementById('rawText'); const b = document.querySelector('.raw-toggle'); r.classList.toggle('on'); b.textContent = r.classList.contains('on') ? '▼ Nascondi testo' : '▶ Mostra testo estratto'; }
+function resetAll() { document.getElementById('resultArea').classList.remove('on'); document.getElementById('fileInput').value=''; extractedData={}; rawPdfText=''; currentFilename=''; currentDocId=null; document.getElementById('notesArea').value=''; document.getElementById('rawText').textContent=''; document.getElementById('rawText').classList.remove('on'); hideError(); }
+function showStatus(msg) { document.getElementById('statusText').textContent=msg; document.getElementById('statusBar').classList.add('on'); }
+function hideStatus() { document.getElementById('statusBar').classList.remove('on'); }
+function showError(msg) { const b=document.getElementById('errorBox'); b.textContent='⚠ '+msg; b.classList.add('on'); }
+function hideError() { document.getElementById('errorBox').classList.remove('on'); }
+function showToast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); }
+</script>
+</body>
+</html>
