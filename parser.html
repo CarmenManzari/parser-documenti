@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parser Documenti — tu.telati</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --s1: #111318;
+  --s2: #181b23;
+  --bd: #1f2330;
+  --ac: #00e5a0;
+  --warn: #f97316;
+  --err: #ef4444;
+  --tx: #e2e8f0;
+  --mu: #64748b;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--tx); font-family: 'DM Mono', monospace; min-height: 100vh; }
+body::before { content:''; position:fixed; inset:0; background-image: linear-gradient(rgba(0,229,160,.01) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,160,.01) 1px,transparent 1px); background-size:40px 40px; pointer-events:none; z-index:0; }
+
+/* HEADER */
+.hdr { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:14px; padding:16px 28px; border-bottom:1px solid var(--bd); background:rgba(10,12,16,.97); backdrop-filter:blur(8px); }
+.logo { width:34px; height:34px; background:var(--ac); border-radius:8px; display:flex; align-items:center; justify-content:center; font-family:'Syne',sans-serif; font-weight:800; font-size:13px; color:#0a0c10; flex-shrink:0; }
+.hdr-info h1 { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; }
+.hdr-info p { font-size:10px; color:var(--mu); margin-top:1px; }
+.hdr-r { margin-left:auto; display:flex; align-items:center; gap:10px; }
+.fb-status { display:flex; align-items:center; gap:6px; font-size:10px; color:var(--mu); }
+.fb-dot { width:7px; height:7px; border-radius:50%; background:var(--mu); transition:.3s; }
+.fb-dot.on { background:var(--ac); box-shadow:0 0 8px rgba(0,229,160,.5); }
+
+/* LAYOUT */
+.app { position:relative; z-index:1; max-width:860px; margin:0 auto; padding:28px 24px 80px; }
+
+/* STEP PILLS */
+.steps { display:flex; gap:0; margin-bottom:28px; border:1px solid var(--bd); border-radius:10px; overflow:hidden; }
+.step { flex:1; padding:10px 0; text-align:center; font-family:'Syne',sans-serif; font-size:10px; font-weight:700; color:var(--mu); letter-spacing:.5px; transition:.2s; border-right:1px solid var(--bd); }
+.step:last-child { border-right:none; }
+.step.active { background:rgba(0,229,160,.08); color:var(--ac); }
+.step.done { color:var(--ac); opacity:.5; }
+
+/* DROP ZONE */
+.drop { border:2px dashed var(--bd); border-radius:14px; padding:44px 24px; text-align:center; background:var(--s1); position:relative; cursor:pointer; transition:.2s; }
+.drop:hover, .drop.over { border-color:var(--ac); background:rgba(0,229,160,.03); }
+.drop input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.drop-ico { font-size:36px; display:block; margin-bottom:10px; }
+.drop h2 { font-family:'Syne',sans-serif; font-size:16px; margin-bottom:6px; }
+.drop p { font-size:11px; color:var(--mu); }
+.drop-cta { display:inline-block; margin-top:14px; padding:7px 22px; background:var(--ac); color:#0a0c10; border-radius:6px; font-family:'Syne',sans-serif; font-weight:700; font-size:11px; pointer-events:none; }
+
+/* OPPURE INCOLLA */
+.or-sep { display:flex; align-items:center; gap:12px; margin:18px 0; color:var(--mu); font-size:10px; }
+.or-sep::before, .or-sep::after { content:''; flex:1; height:1px; background:var(--bd); }
+.paste-area { width:100%; background:var(--s1); border:1px solid var(--bd); border-radius:10px; padding:12px 14px; color:var(--tx); font-family:'DM Mono',monospace; font-size:11px; resize:vertical; min-height:100px; outline:none; transition:.15s; }
+.paste-area:focus { border-color:var(--ac); }
+.paste-area::placeholder { color:var(--mu); }
+.parse-btn { margin-top:10px; width:100%; padding:11px; background:var(--ac); color:#0a0c10; border:none; border-radius:8px; font-family:'Syne',sans-serif; font-weight:800; font-size:13px; cursor:pointer; transition:.15s; }
+.parse-btn:hover { background:#00cc8e; }
+.parse-btn:disabled { opacity:.4; cursor:not-allowed; }
+
+/* STATUS */
+.status-bar { display:none; align-items:center; gap:10px; margin-top:14px; padding:12px 16px; background:var(--s1); border:1px solid var(--bd); border-radius:10px; font-size:12px; color:var(--ac); }
+.status-bar.on { display:flex; }
+.spin { width:14px; height:14px; border:2px solid rgba(0,229,160,.15); border-top-color:var(--ac); border-radius:50%; animation:spin .75s linear infinite; flex-shrink:0; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ERRORE */
+.err-box { display:none; margin-top:12px; padding:12px 16px; background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.25); border-radius:10px; font-size:12px; color:var(--err); line-height:1.6; }
+.err-box.on { display:block; }
+
+/* RISULTATO */
+.result { display:none; margin-top:26px; }
+.result.on { display:block; animation:fadeUp .3s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+
+.res-hdr { display:flex; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; }
+.tipo-badge { font-family:'Syne',sans-serif; font-weight:700; font-size:11px; padding:5px 14px; border-radius:20px; text-transform:uppercase; }
+.tipo-ci { background:rgba(124,58,237,.15); color:#c4b5fd; border:1px solid rgba(124,58,237,.4); }
+.tipo-fattura { background:rgba(14,116,144,.15); color:#67e8f9; border:1px solid rgba(14,116,144,.4); }
+.tipo-altro { background:rgba(100,116,139,.15); color:#94a3b8; border:1px solid #475569; }
+.res-file { font-size:10px; color:var(--mu); }
+
+/* SEZIONI CAMPI */
+.sec { margin-bottom:20px; }
+.sec-title { font-family:'Syne',sans-serif; font-size:10px; font-weight:700; color:var(--mu); text-transform:uppercase; letter-spacing:1px; margin-bottom:10px; display:flex; align-items:center; gap:7px; }
+.sec-title::before { content:''; width:3px; height:11px; background:var(--ac); border-radius:2px; flex-shrink:0; }
+.fields { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:8px; }
+.field { background:var(--s1); border:1px solid var(--bd); border-radius:9px; padding:10px 12px; transition:.15s; }
+.field:hover { border-color:rgba(0,229,160,.2); }
+.field.empty { border-color:rgba(249,115,22,.25); background:rgba(249,115,22,.03); }
+.field-lbl { font-size:9px; color:var(--mu); text-transform:uppercase; letter-spacing:.8px; margin-bottom:4px; }
+.field-val { width:100%; background:transparent; border:none; color:var(--tx); font-family:'DM Mono',monospace; font-size:12px; outline:none; resize:none; line-height:1.4; }
+.field-val:focus { color:var(--ac); }
+.field-miss { font-size:9px; color:var(--warn); margin-top:2px; }
+
+/* ACTIONS */
+.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:22px; padding-top:16px; border-top:1px solid var(--bd); }
+.btn { padding:9px 20px; border-radius:7px; font-family:'Syne',sans-serif; font-weight:700; font-size:11px; cursor:pointer; border:none; display:flex; align-items:center; gap:6px; transition:.15s; }
+.btn-crm { background:linear-gradient(135deg,#0088ff,#0055cc); color:#fff; }
+.btn-crm:hover { opacity:.9; transform:translateY(-1px); }
+.btn-crm.ok { background:var(--ac); color:#0a0c10; }
+.btn-crm.warn { background:var(--warn); color:#fff; }
+.btn-sec { background:var(--s2); color:var(--tx); border:1px solid var(--bd); }
+.btn-sec:hover { border-color:var(--ac); color:var(--ac); }
+.btn-reset { background:rgba(100,116,139,.1); color:var(--mu); border:1px solid var(--bd); margin-left:auto; }
+.btn-reset:hover { color:var(--tx); }
+
+/* TOAST */
+.toast { position:fixed; bottom:20px; right:20px; background:var(--ac); color:#0a0c10; padding:10px 18px; border-radius:8px; font-family:'Syne',sans-serif; font-weight:700; font-size:12px; z-index:999; transform:translateY(60px); opacity:0; transition:all .28s cubic-bezier(.175,.885,.32,1.275); }
+.toast.show { transform:translateY(0); opacity:1; }
+.toast.err { background:var(--err); color:#fff; }
+
+/* NOTA DATI */
+.nota-raw { margin-top:14px; }
+.nota-raw summary { font-size:10px; color:var(--mu); cursor:pointer; padding:6px 10px; background:var(--s1); border:1px solid var(--bd); border-radius:6px; }
+.nota-raw summary:hover { color:var(--ac); }
+.raw-pre { background:var(--s2); border:1px solid var(--bd); border-radius:6px; padding:10px; font-size:10px; color:var(--mu); max-height:140px; overflow-y:auto; white-space:pre-wrap; line-height:1.5; margin-top:6px; }
+
+@media(max-width:600px) { .app{padding:16px 12px 60px;} .fields{grid-template-columns:1fr;} .actions{flex-direction:column;} .btn-reset{margin-left:0;} }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="logo">GT</div>
+  <div class="hdr-info">
+    <h1>Parser Documenti</h1>
+    <p>Gruppo tu.telati — estrai e invia al CRM</p>
+  </div>
+  <div class="hdr-r">
+    <div class="fb-status">
+      <div class="fb-dot" id="fbDot"></div>
+      <span id="fbLabel">CRM</span>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+
+  <div class="steps">
+    <div class="step active" id="step1">① Carica documento</div>
+    <div class="step" id="step2">② Analisi AI</div>
+    <div class="step" id="step3">③ Verifica campi</div>
+    <div class="step" id="step4">④ Invia al CRM</div>
+  </div>
+
+  <!-- CHIAVE OPENROUTER -->
+  <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:20px;">
+    <div style="flex:1;">
+      <div style="font-size:10px;color:var(--mu);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">🔑 OpenRouter API Key</div>
+      <input id="orKey" type="password" placeholder="sk-or-v1-..." style="width:100%;background:var(--s1);border:1px solid var(--bd);border-radius:8px;padding:9px 14px;color:var(--tx);font-family:'DM Mono',monospace;font-size:12px;outline:none;" onfocus="this.style.borderColor='var(--ac)'" onblur="this.style.borderColor='var(--bd)'" />
+    </div>
+    <button onclick="var k=document.getElementById('orKey').value.trim();if(k){localStorage.setItem('gt_or_key',k);showToast('Chiave salvata!');}else{showErr('Inserisci la chiave prima di salvare.');}" style="background:var(--s2);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:9px 16px;font-family:'Syne',sans-serif;font-weight:700;font-size:11px;cursor:pointer;white-space:nowrap;">Salva</button>
+  </div>
+
+  <!-- ZONA CARICAMENTO -->
+  <div id="uploadZone">
+    <div class="drop" id="dropZone">
+      <input type="file" id="fileInput" accept=".pdf,image/*" />
+      <span class="drop-ico">📄</span>
+      <h2>Trascina il documento qui</h2>
+      <p>PDF digitale · PDF scansionato · Foto carta d'identità · Fattura luce/gas</p>
+      <div class="drop-cta">Seleziona file</div>
+    </div>
+
+    <div class="or-sep">oppure incolla il testo manualmente</div>
+
+    <textarea class="paste-area" id="pasteArea" placeholder="Incolla qui il testo copiato dalla fattura o dal documento..."></textarea>
+    <button class="parse-btn" id="parseBtn">🔍 Analizza documento</button>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    <div class="spin"></div>
+    <span id="statusTxt">Elaborazione...</span>
+  </div>
+  <div class="err-box" id="errBox"></div>
+
+  <!-- RISULTATO -->
+  <div class="result" id="resultArea">
+    <div class="res-hdr">
+      <span class="tipo-badge" id="tipoBadge">—</span>
+      <span class="res-file" id="resFile"></span>
+    </div>
+    <div id="fieldsContainer"></div>
+
+    <details class="nota-raw" id="rawDetails" style="display:none">
+      <summary>▶ Testo grezzo estratto</summary>
+      <pre class="raw-pre" id="rawPre"></pre>
+    </details>
+
+    <div class="actions">
+      <button class="btn btn-crm" id="crmBtn">🚀 Invia al CRM</button>
+      <button class="btn btn-sec" id="copyBtn">📋 Copia testo</button>
+      <button class="btn btn-reset" id="resetBtn">✕ Nuovo</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── FIREBASE ──────────────────────────────────────
+firebase.initializeApp({
+  apiKey: "AIzaSyCVqrDWJDLtyGUzPBtvkHOMxBERO4ixKX0",
+  authDomain: "crm-servizi.firebaseapp.com",
+  projectId: "crm-servizi",
+  storageBucket: "crm-servizi.firebasestorage.app",
+  messagingSenderId: "611069430965",
+  appId: "1:611069430965:web:6b1f36552c007c438942fc"
+});
+var db = firebase.firestore();
+
+// Carica chiave salvata
+var savedKey = localStorage.getItem('gt_or_key');
+if (savedKey) document.getElementById('orKey').value = savedKey;
+
+// Testa connessione Firebase
+db.collection('crm').doc('data').get()
+  .then(function(){ document.getElementById('fbDot').classList.add('on'); document.getElementById('fbLabel').textContent = 'CRM connesso'; })
+  .catch(function(){ document.getElementById('fbLabel').textContent = 'CRM offline'; });
+
+// ── STATO ─────────────────────────────────────────
+var extracted = null;
+var rawText = '';
+var filename = '';
+var tipoDoc = ''; // 'CI' | 'FATTURA'
+
+// ── PROMPT AI ─────────────────────────────────────
+function buildPrompt(text, fname) {
+  var isCI = /carta.d.identit|patente|passaporto|codice.fiscale.*nato|nato.*codice.fiscale/i.test(text) ||
+             /^(ci|patente|id card)/i.test(fname);
+
+  if (isCI) {
+    tipoDoc = 'CI';
+    return `Sei un assistente per un broker energetico italiano. Analizza questo documento di identità italiano ed estrai SOLO questi campi in JSON valido. Nessun markdown, nessun testo extra, solo JSON puro.
+
+{
+  "tipo": "CI" oppure "PATENTE" oppure "PASSAPORTO",
+  "nome": "",
+  "cognome": "",
+  "cf": "",
+  "data_nascita": "GG/MM/AAAA",
+  "luogo_nascita": "Città (Provincia)",
+  "sesso": "M" oppure "F",
+  "residenza": "indirizzo completo con CAP e comune",
+  "doc_num": "numero documento",
+  "doc_emissione": "GG/MM/AAAA",
+  "doc_scadenza": "GG/MM/AAAA",
+  "doc_luogo": "Comune che ha rilasciato il documento"
+}
+
+Se un campo non è presente metti stringa vuota "". Non inventare dati. Non aggiungere campi extra.
+
+Testo documento:
+${text.substring(0, 8000)}`;
+  } else {
+    tipoDoc = 'FATTURA';
+    return `Sei un assistente per un broker energetico italiano. Analizza questa fattura luce/gas italiana ed estrai SOLO questi campi in JSON valido. Nessun markdown, nessun testo extra, solo JSON puro.
+
+{
+  "nome": "nome e cognome o ragione sociale del cliente intestatario",
+  "cf": "codice fiscale",
+  "piva": "partita IVA se presente",
+  "tel": "telefono",
+  "email": "email",
+  "residenza": "indirizzo di residenza/recapito del cliente",
+  "iban": "IBAN se presente",
+  "tipo_fornitura": "luce" oppure "gas" oppure "luce e gas",
+  "pod": "codice POD (inizia con IT) se presente",
+  "pdr": "codice PDR (14 cifre) se presente",
+  "indirizzo_fornitura": "indirizzo del punto di fornitura",
+  "distributore": "nome del distributore locale (es. Enel Distribuzione, Italgas)",
+  "fornitore": "nome del fornitore commerciale (chi emette la bolletta)",
+  "matricola": "numero matricola contatore",
+  "consumo_annuo": "consumo annuo in kWh o mc",
+  "remix": "codice REMI o punto di riconsegna gas se presente"
+}
+
+Se un campo non è presente metti stringa vuota "". Non inventare dati. Non aggiungere campi extra.
+
+Testo fattura:
+${text.substring(0, 8000)}`;
+  }
+}
+
+// ── CHIAMATA CLAUDE API ───────────────────────────
+// ── OPENROUTER ────────────────────────────────────
+function getKey() {
+  return document.getElementById('orKey').value.trim() || localStorage.getItem('gt_or_key') || '';
+}
+
+var TEXT_MODELS = [
+  'openrouter/free',
+  'meta-llama/llama-3.3-70b-instruct:free',
+  'google/gemma-4-31b-it:free',
+  'nvidia/nemotron-3-super-120b-a12b:free',
+  'nousresearch/hermes-3-llama-3.1-405b:free'
+];
+var VISION_MODELS = [
+  'openrouter/free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-nano-12b-v2-vl:free'
+];
+
+async function callOR(messages, useVision) {
+  var key = getKey();
+  if (!key) throw new Error('Inserisci la chiave OpenRouter (sk-or-v1-...) e clicca Salva.');
+  var models = useVision ? VISION_MODELS : TEXT_MODELS;
+  var lastErr = '';
+  for (var i = 0; i < models.length; i++) {
+    try {
+      var res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model: models[i], messages: messages, max_tokens: 1000 })
+      });
+      var data = await res.json();
+      if (data.error) { lastErr = data.error.message || JSON.stringify(data.error); console.warn(models[i], lastErr); continue; }
+      var txt = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (!txt || !txt.trim()) { lastErr = 'Risposta vuota'; continue; }
+      console.log('Modello usato:', models[i]);
+      txt = txt.replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
+      var m = txt.match(/\{[\s\S]*\}/);
+      if (m) txt = m[0];
+      return JSON.parse(txt);
+    } catch(e) { lastErr = e.message; console.warn(models[i], e.message); }
+  }
+  throw new Error('Tutti i modelli non disponibili. Riprova tra un minuto. (' + lastErr + ')');
+}
+
+async function callClaude(prompt) {
+  return callOR([{ role: 'user', content: prompt }], false);
+}
+
+// ── ESTRAI TESTO PDF ──────────────────────────────
+async function extractPDF(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = async function(e) {
+      try {
+        var pdf = await pdfjsLib.getDocument(new Uint8Array(e.target.result)).promise;
+        var text = '';
+        for (var i = 1; i <= pdf.numPages; i++) {
+          var page = await pdf.getPage(i);
+          var content = await page.getTextContent();
+          text += content.items.map(function(x){ return x.str; }).join(' ') + '\n';
+        }
+        resolve(text.trim());
+      } catch(err) { reject(err); }
+    };
+    reader.onerror = function(){ reject(new Error('Errore lettura file')); };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// ── CONVERTI IMMAGINE IN BASE64 ───────────────────
+async function imageToBase64(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function(e){ resolve(e.target.result); };
+    reader.onerror = function(){ reject(new Error('Errore lettura immagine')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ── ANALISI CON VISION (immagini o PDF scansionati) ──
+async function callClaudeVision(imageBase64) {
+  var prompt = 'Sei un assistente per un broker energetico italiano. Guarda questo documento e determina se e un documento di identita (carta identita, patente, passaporto) o una fattura luce/gas. Se e un DOCUMENTO DI IDENTITA estrai in JSON puro senza markdown: {"tipo":"CI","nome":"","cognome":"","cf":"","data_nascita":"GG/MM/AAAA","luogo_nascita":"","sesso":"","residenza":"","doc_num":"","doc_emissione":"GG/MM/AAAA","doc_scadenza":"GG/MM/AAAA","doc_luogo":""}. Se e una FATTURA LUCE/GAS estrai in JSON puro senza markdown: {"tipo":"FATTURA","nome":"","cf":"","piva":"","tel":"","email":"","residenza":"","iban":"","tipo_fornitura":"","pod":"","pdr":"","indirizzo_fornitura":"","distributore":"","fornitore":"","matricola":"","consumo_annuo":"","remix":""}. Campi non presenti = stringa vuota. Solo JSON valido, nessun testo extra.';
+  var messages = [{
+    role: 'user',
+    content: [
+      { type: 'image_url', image_url: { url: imageBase64 } },
+      { type: 'text', text: prompt }
+    ]
+  }];
+  var parsed = await callOR(messages, true);
+  if (parsed.tipo === 'CI') tipoDoc = 'CI';
+  else tipoDoc = 'FATTURA';
+  return parsed;
+}
+// ── GESTIONE FILE ─────────────────────────────────
+async function handleFile(file) {
+  filename = file.name;
+  hideErr();
+  var isPDF = file.type === 'application/pdf';
+
+  try {
+    if (isPDF) {
+      setStatus('Estrazione testo dal PDF...');
+      var text = await extractPDF(file);
+      rawText = text;
+
+      var isEmpty = !text || text.replace(/\s/g,'').length < 80;
+      if (isEmpty) {
+        // PDF scansionato → usa vision
+        setStatus('PDF scansionato — analisi visiva...');
+        var b64 = await imageToBase64(file); // Tenta come immagine non funziona per PDF multi-pagina, usiamo canvas
+        // Per PDF scansionati: renderizza prima pagina come canvas
+        var arrayBuf = await file.arrayBuffer();
+        var pdf2 = await pdfjsLib.getDocument(new Uint8Array(arrayBuf)).promise;
+        var page = await pdf2.getPage(1);
+        var vp = page.getViewport({ scale: 2.5 });
+        var canvas = document.createElement('canvas');
+        canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        setStatus('Analisi AI in corso...');
+        extracted = await callClaudeVision(dataUrl, '');
+        document.getElementById('rawDetails').style.display = 'none';
+      } else {
+        document.getElementById('rawPre').textContent = text;
+        document.getElementById('rawDetails').style.display = '';
+        setStatus('Analisi AI in corso...');
+        extracted = await callClaude(buildPrompt(text, file.name));
+      }
+    } else {
+      // Immagine diretta (foto CI, screenshot)
+      setStatus('Analisi immagine...');
+      var imgBase64 = await imageToBase64(file);
+      rawText = '';
+      document.getElementById('rawDetails').style.display = 'none';
+      setStatus('Analisi AI in corso...');
+      extracted = await callClaudeVision(imgBase64, '');
+    }
+
+    hideStatus();
+    renderResult(extracted);
+  } catch(err) {
+    hideStatus();
+    showErr(err.message);
+  }
+}
+
+// ── GESTIONE TESTO INCOLLATO ──────────────────────
+async function handlePaste(text) {
+  if (!text.trim()) { showErr('Incolla del testo prima di analizzare.'); return; }
+  rawText = text;
+  filename = 'testo_manuale';
+  hideErr();
+  setStatus('Analisi AI in corso...');
+  document.getElementById('rawPre').textContent = text;
+  document.getElementById('rawDetails').style.display = '';
+  try {
+    extracted = await callClaude(buildPrompt(text, ''));
+    hideStatus();
+    renderResult(extracted);
+  } catch(err) {
+    hideStatus();
+    showErr(err.message);
+  }
+}
+
+// ── RENDER RISULTATO ──────────────────────────────
+var LABELS_CI = {
+  nome:'Nome', cognome:'Cognome', cf:'Codice Fiscale', data_nascita:'Data di nascita',
+  luogo_nascita:'Luogo di nascita', sesso:'Sesso', residenza:'Residenza',
+  doc_num:'Numero documento', doc_emissione:'Data emissione', doc_scadenza:'Scadenza',
+  doc_luogo:'Rilasciato da'
+};
+var LABELS_FATTURA = {
+  nome:'Intestatario', cf:'Codice Fiscale', piva:'Partita IVA', tel:'Telefono',
+  email:'Email', residenza:'Indirizzo cliente', iban:'IBAN',
+  tipo_fornitura:'Tipo fornitura', pod:'POD', pdr:'PDR',
+  indirizzo_fornitura:'Indirizzo fornitura', distributore:'Distributore',
+  fornitore:'Fornitore', matricola:'Matricola contatore',
+  consumo_annuo:'Consumo annuo', remix:'REMI/Remix'
+};
+var SECS_CI = {
+  '👤 Anagrafica': ['nome','cognome','cf','data_nascita','luogo_nascita','sesso'],
+  '🏠 Residenza': ['residenza'],
+  '📄 Documento': ['doc_num','doc_emissione','doc_scadenza','doc_luogo']
+};
+var SECS_FATTURA = {
+  '👤 Cliente': ['nome','cf','piva','tel','email','residenza','iban'],
+  '⚡ Fornitura': ['tipo_fornitura','pod','pdr','indirizzo_fornitura','distributore','fornitore'],
+  '📊 Consumi': ['matricola','consumo_annuo','remix']
+};
+
+function renderResult(data) {
+  var isCI = tipoDoc === 'CI';
+  var labels = isCI ? LABELS_CI : LABELS_FATTURA;
+  var secs = isCI ? SECS_CI : SECS_FATTURA;
+  var tipo = data.tipo || (isCI ? 'CI' : 'FATTURA');
+
+  var badge = document.getElementById('tipoBadge');
+  badge.textContent = isCI ? ('🪪 ' + tipo) : ('⚡ FATTURA ' + (data.tipo_fornitura || '').toUpperCase());
+  badge.className = 'tipo-badge ' + (isCI ? 'tipo-ci' : 'tipo-fattura');
+  document.getElementById('resFile').textContent = filename !== 'testo_manuale' ? filename : '';
+
+  var container = document.getElementById('fieldsContainer');
+  container.innerHTML = '';
+
+  Object.keys(secs).forEach(function(secTitle) {
+    var keys = secs[secTitle];
+    var hasAny = keys.some(function(k){ return labels[k]; });
+    if (!hasAny) return;
+
+    var secEl = document.createElement('div');
+    secEl.className = 'sec';
+    var titleEl = document.createElement('div');
+    titleEl.className = 'sec-title';
+    titleEl.textContent = secTitle;
+    secEl.appendChild(titleEl);
+
+    var grid = document.createElement('div');
+    grid.className = 'fields';
+
+    keys.forEach(function(key) {
+      if (!labels[key]) return;
+      var val = data[key] || '';
+      var field = document.createElement('div');
+      field.className = 'field' + (!val ? ' empty' : '');
+
+      var lbl = document.createElement('div');
+      lbl.className = 'field-lbl';
+      lbl.textContent = labels[key];
+
+      var inp = document.createElement('textarea');
+      inp.className = 'field-val';
+      inp.value = val;
+      inp.rows = val.length > 40 ? 2 : 1;
+      inp.addEventListener('input', function(){ data[key] = inp.value; field.classList.remove('empty'); });
+
+      field.appendChild(lbl);
+      field.appendChild(inp);
+
+      if (!val) {
+        var miss = document.createElement('div');
+        miss.className = 'field-miss';
+        miss.textContent = '⚠ non trovato';
+        field.appendChild(miss);
+      }
+      grid.appendChild(field);
+    });
+
+    secEl.appendChild(grid);
+    container.appendChild(secEl);
+  });
+
+  // Aggiorna step
+  setStep(3);
+  document.getElementById('resultArea').classList.add('on');
+  document.getElementById('resultArea').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+// ── INVIA AL CRM ──────────────────────────────────
+document.getElementById('crmBtn').addEventListener('click', async function() {
+  var btn = this;
+  if (!extracted) { showErr('Nessun documento analizzato.'); return; }
+
+  var d = extracted;
+  var nome = (d.nome || '') + (d.cognome ? ' ' + d.cognome : '');
+  nome = nome.trim();
+  if (!nome) { showErr('Nome cliente non trovato. Compilalo manualmente nel campo "Nome" prima di inviare.'); return; }
+
+  btn.textContent = '⏳ Invio...'; btn.disabled = true;
+
+  try {
+    var snap = await db.collection('crm').doc('data').get();
+    var crmData = []; var nextId = 1;
+    if (snap.exists) { crmData = snap.data().data || []; nextId = snap.data().nextId || crmData.length + 1; }
+
+    // Controllo duplicato per CF o nome
+    var cf = d.cf || '';
+    var dup = crmData.find(function(r){
+      return (cf && r.cf && r.cf.replace(/\s/g,'').toUpperCase() === cf.replace(/\s/g,'').toUpperCase()) ||
+             (r.nome && r.nome.toLowerCase() === nome.toLowerCase());
+    });
+    if (dup) {
+      btn.textContent = '⚠ Già nel CRM';
+      btn.className = 'btn btn-crm warn';
+      btn.disabled = false;
+      showToast('Cliente già presente nel CRM!', true);
+      setTimeout(function(){ btn.textContent='🚀 Invia al CRM'; btn.className='btn btn-crm'; }, 3500);
+      return;
+    }
+
+    // Costruisce il record nel formato esatto del CRM
+    var nuovo;
+    if (tipoDoc === 'CI') {
+      nuovo = {
+        id: nextId,
+        nome: nome,
+        tipo: 'luce',
+        tipo_cliente: 'residenziale',
+        cf: cf,
+        piva: '',
+        tel: d.tel || '',
+        email: d.email || '',
+        residenza: d.residenza || '',
+        data_nascita: normalizeDate(d.data_nascita),
+        luogo_nascita: d.luogo_nascita || '',
+        doc_tipo: d.tipo || 'CI',
+        doc_num: d.doc_num || '',
+        doc_luogo: d.doc_luogo || '',
+        doc_emissione: normalizeDate(d.doc_emissione),
+        doc_scadenza: normalizeDate(d.doc_scadenza),
+        iban: '', iban_int: '',
+        fornitore: '', stato: 'Proposta', tipo_op: 'switch',
+        valore: 0, prezzo: '', inizio: '', scadenza: '',
+        pagamento_stato: '', bolletta_luce: '', pagamento_luce: '',
+        bolletta_gas: '', pagamento_gas: '',
+        note: 'Importato da Parser — ' + (filename || '') + ' — ' + new Date().toLocaleDateString('it-IT'),
+        pods: [], begas: [],
+        ateco:'', sede_legale:'', legale_rapp:'', pec:'', iban_az:'', iban_az_int:'',
+        piano:'', ncontratto:'', polizza:'', targa:'', nnoleggio:'', piano_auto:'',
+        data_att_contratto:'', data_att_fornitura:'',
+        cat_comune:'', cat_foglio:'', cat_particella:'', cat_sub:'', cat_categoria:'', cat_reg:''
+      };
+    } else {
+      // FATTURA
+      var pods = [];
+      if (d.pod) pods.push({
+        tipo:'pod', codice:d.pod, indirizzo:d.indirizzo_fornitura||'',
+        fornitore_uscente: d.fornitore||'', fornitore_entrante:'',
+        uso:'residenziale', tipo_op:'switch',
+        bolletta:'web', pagamento:'iban',
+        prezzo:'', nome_offerta:'',
+        durata:'', data_inizio:'', data_scadenza:'', data_attivazione:'',
+        consumo: d.consumo_annuo||'', potenza:'', catastali:''
+      });
+      if (d.pdr) pods.push({
+        tipo:'pdr', codice:d.pdr, indirizzo:d.indirizzo_fornitura||'',
+        fornitore_uscente: d.fornitore||'', fornitore_entrante:'',
+        uso:'residenziale', tipo_op:'switch',
+        bolletta:'web', pagamento:'iban',
+        prezzo:'', nome_offerta:'',
+        durata:'', data_inizio:'', data_scadenza:'', data_attivazione:'',
+        consumo: d.consumo_annuo||'', potenza:'', catastali:''
+      });
+      nuovo = {
+        id: nextId,
+        nome: nome,
+        tipo: d.pdr && !d.pod ? 'gas' : 'luce',
+        tipo_cliente: d.piva ? 'business' : 'residenziale',
+        cf: cf, piva: d.piva||'',
+        tel: d.tel||'', email: d.email||'',
+        residenza: d.residenza||'',
+        data_nascita:'', luogo_nascita:'',
+        doc_tipo:'', doc_num:'', doc_luogo:'', doc_emissione:'', doc_scadenza:'',
+        iban: d.iban||'', iban_int:'',
+        fornitore: d.fornitore||'', stato:'Proposta', tipo_op:'switch',
+        valore:0, prezzo:'', inizio:'', scadenza:'',
+        pagamento_stato:'', bolletta_luce:'', pagamento_luce:'',
+        bolletta_gas:'', pagamento_gas:'',
+        note:'Importato da Parser — ' + (filename||'') + ' — ' + new Date().toLocaleDateString('it-IT'),
+        pods: pods, begas:[],
+        ateco:'', sede_legale:'', legale_rapp:'', pec:'', iban_az:'', iban_az_int:'',
+        piano:'', ncontratto:'', polizza:'', targa:'', nnoleggio:'', piano_auto:'',
+        data_att_contratto:'', data_att_fornitura:'',
+        cat_comune:'', cat_foglio:'', cat_particella:'', cat_sub:'', cat_categoria:'', cat_reg:''
+      };
+    }
+
+    crmData.push(nuovo);
+    await db.collection('crm').doc('data').set({
+      data: crmData,
+      nextId: nextId + 1,
+      lastUpdate: new Date().toISOString(),
+      lastUser: 'Parser Documenti'
+    });
+
+    btn.textContent = '✓ Inviato al CRM!';
+    btn.className = 'btn btn-crm ok';
+    btn.disabled = false;
+    setStep(4);
+    showToast('✓ "' + nome + '" aggiunto al CRM!');
+    setTimeout(function(){ btn.textContent='🚀 Invia al CRM'; btn.className='btn btn-crm'; }, 5000);
+
+  } catch(e) {
+    btn.textContent = '🚀 Invia al CRM'; btn.className = 'btn btn-crm'; btn.disabled = false;
+    showErr('Errore CRM: ' + e.message);
+  }
+});
+
+// ── DATE: GG/MM/AAAA → AAAA-MM-GG per i campi date del CRM ──
+function normalizeDate(s) {
+  if (!s) return '';
+  // Già nel formato corretto
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // GG/MM/AAAA
+  var m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+  if (m) return m[3] + '-' + m[2].padStart(2,'0') + '-' + m[1].padStart(2,'0');
+  return s;
+}
+
+// ── COPIA TESTO ───────────────────────────────────
+document.getElementById('copyBtn').addEventListener('click', function() {
+  if (!extracted) return;
+  var d = extracted;
+  var lines = [tipoDoc === 'CI' ? '=== DOCUMENTO IDENTITÀ ===' : '=== FATTURA ' + (d.tipo_fornitura||'').toUpperCase() + ' ==='];
+  lines.push('File: ' + filename + ' — ' + new Date().toLocaleDateString('it-IT'));
+  lines.push('');
+  Object.keys(d).forEach(function(k){
+    if (k === 'tipo') return;
+    var lbl = (tipoDoc === 'CI' ? LABELS_CI : LABELS_FATTURA)[k] || k;
+    if (d[k]) lines.push(lbl + ': ' + d[k]);
+  });
+  navigator.clipboard.writeText(lines.join('\n')).then(function(){ showToast('Testo copiato!'); });
+});
+
+// ── RESET ─────────────────────────────────────────
+document.getElementById('resetBtn').addEventListener('click', function() {
+  extracted = null; rawText = ''; filename = ''; tipoDoc = '';
+  document.getElementById('resultArea').classList.remove('on');
+  document.getElementById('fileInput').value = '';
+  document.getElementById('pasteArea').value = '';
+  document.getElementById('rawDetails').style.display = 'none';
+  hideErr();
+  setStep(1);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+// ── DROP ZONE ─────────────────────────────────────
+var dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', function(e){ e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', function(){ dz.classList.remove('over'); });
+dz.addEventListener('drop', function(e){
+  e.preventDefault(); dz.classList.remove('over');
+  if (e.dataTransfer.files[0]) { setStep(2); handleFile(e.dataTransfer.files[0]); }
+});
+document.getElementById('fileInput').addEventListener('change', function(){
+  if (this.files && this.files[0]) { setStep(2); handleFile(this.files[0]); }
+});
+
+// ── PULSANTE ANALIZZA (testo incollato) ───────────
+document.getElementById('parseBtn').addEventListener('click', function() {
+  var txt = document.getElementById('pasteArea').value.trim();
+  if (!txt) { showErr('Incolla del testo prima di analizzare.'); return; }
+  setStep(2);
+  handlePaste(txt);
+});
+
+// ── HELPERS UI ────────────────────────────────────
+function setStatus(msg){ document.getElementById('statusTxt').textContent = msg; document.getElementById('statusBar').classList.add('on'); }
+function hideStatus(){ document.getElementById('statusBar').classList.remove('on'); }
+function showErr(msg){ var b=document.getElementById('errBox'); b.textContent='⚠ '+msg; b.classList.add('on'); }
+function hideErr(){ document.getElementById('errBox').classList.remove('on'); }
+function setStep(n){
+  ['step1','step2','step3','step4'].forEach(function(id,i){
+    var el=document.getElementById(id);
+    el.className='step'+(i+1===n?' active':i+1<n?' done':'');
+  });
+}
+function showToast(msg, isWarn) {
+  var t=document.getElementById('toast');
+  t.textContent=msg;
+  t.className='toast'+(isWarn?' err':'')+' show';
+  setTimeout(function(){ t.classList.remove('show'); }, 2800);
+}
+</script>
+</body>
+</html>
